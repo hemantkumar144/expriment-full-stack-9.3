@@ -1,0 +1,239 @@
+# ============================================================
+# 🏗️ PROJECT TITLE:
+# Deploy Full Stack App on AWS with Load Balancing
+# ============================================================
+
+# ============================================================
+# 🎯 OBJECTIVE:
+# Deploy a full stack (React + Node.js/Express + MongoDB) app
+# to AWS EC2 with an Application Load Balancer (ALB)
+# for high availability and scalability.
+# ============================================================
+
+
+# ============================================================
+# 📁 PROJECT STRUCTURE
+# ============================================================
+fullstack-app/
+├── backend/
+│   ├── server.js
+│   ├── package.json
+│   └── .env
+├── frontend/
+│   ├── package.json
+│   ├── public/
+│   │   └── index.html
+│   └── src/
+│       ├── App.js
+│       └── index.js
+├── Dockerfile.backend
+├── Dockerfile.frontend
+└── README.md
+# ============================================================
+
+
+
+# ============================================================
+# 💻 BACKEND: server.js
+# ============================================================
+# File: backend/server.js
+# ============================================================
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+
+dotenv.config();
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get("/", (req, res) => {
+  res.send("✅ Backend is running successfully on AWS EC2!");
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
+
+
+
+# ============================================================
+# 📦 backend/package.json
+# ============================================================
+{
+  "name": "aws-backend",
+  "version": "1.0.0",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.0",
+    "express": "^4.18.2"
+  }
+}
+
+
+
+# ============================================================
+# ⚛️ FRONTEND (React)
+# ============================================================
+# File: frontend/src/App.js
+# ============================================================
+import React, { useEffect, useState } from "react";
+
+function App() {
+  const [message, setMessage] = useState("Loading...");
+
+  useEffect(() => {
+    fetch("http://<BACKEND-ALB-DNS>:5000/")
+      .then((res) => res.text())
+      .then((data) => setMessage(data))
+      .catch((err) => setMessage("❌ Unable to connect to backend."));
+  }, []);
+
+  return (
+    <div style={{ textAlign: "center", marginTop: "100px", fontFamily: "Arial" }}>
+      <h1>🌍 AWS Full Stack App</h1>
+      <p>{message}</p>
+    </div>
+  );
+}
+
+export default App;
+
+
+
+# ============================================================
+# frontend/src/index.js
+# ============================================================
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+
+
+
+# ============================================================
+# frontend/package.json
+# ============================================================
+{
+  "name": "aws-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "react-scripts": "5.0.1"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build"
+  }
+}
+
+
+
+# ============================================================
+# 🐳 Dockerfile for Backend
+# ============================================================
+# File: Dockerfile.backend
+# ============================================================
+FROM node:18-alpine
+WORKDIR /app
+COPY backend/package*.json ./
+RUN npm install
+COPY backend .
+EXPOSE 5000
+CMD ["npm", "start"]
+
+
+
+# ============================================================
+# 🐳 Dockerfile for Frontend
+# ============================================================
+# File: Dockerfile.frontend
+# ============================================================
+FROM node:18-alpine AS build
+WORKDIR /app
+COPY frontend/package*.json ./
+RUN npm install
+COPY frontend .
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=build /app/build /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+
+
+
+# ============================================================
+# ⚙️ DEPLOYMENT STEPS (AWS EC2 + ALB)
+# ============================================================
+
+# 1️⃣ Launch Two EC2 Instances (for backend)
+#    - Use Amazon Linux 2 or Ubuntu 22.04
+#    - Open inbound ports: 22 (SSH), 5000 (App), 80 (HTTP)
+#    - Install Docker on each instance:
+sudo apt update -y
+sudo apt install docker.io -y
+sudo systemctl enable docker
+sudo systemctl start docker
+
+# 2️⃣ Build and Run Backend on Each EC2
+git clone <your-repo-url>
+cd fullstack-app
+sudo docker build -f Dockerfile.backend -t aws-backend .
+sudo docker run -d -p 5000:5000 aws-backend
+
+# 3️⃣ Launch One EC2 Instance for Frontend
+#    - Open ports: 22 (SSH), 80 (HTTP)
+#    - Install Docker and run frontend container:
+sudo docker build -f Dockerfile.frontend -t aws-frontend .
+sudo docker run -d -p 80:80 aws-frontend
+
+# 4️⃣ Set Up AWS Application Load Balancer (ALB)
+#    - Go to EC2 → Load Balancers → Create Load Balancer
+#    - Choose “Application Load Balancer”
+#    - Scheme: Internet-facing
+#    - Add target group for backend instances (port 5000)
+#    - Register both backend EC2s as targets
+#    - Security group: allow port 80 inbound
+
+# 5️⃣ Update Frontend API URL
+#    - In frontend/src/App.js, replace <BACKEND-ALB-DNS>
+#      with your ALB DNS name (e.g., http://alb-1234.elb.amazonaws.com)
+
+# 6️⃣ Rebuild and redeploy the frontend container:
+sudo docker build -f Dockerfile.frontend -t aws-frontend .
+sudo docker run -d -p 80:80 aws-frontend
+
+# 7️⃣ (Optional) Domain Setup with Route 53
+#    - Buy a domain and create an A record that points to your ALB’s DNS.
+#    - Example: api.myapp.com → ALB DNS
+
+# 8️⃣ Test in Browser
+#    - Visit your frontend EC2 public IP or domain.
+#    - The React app should display backend message from ALB.
+# ============================================================
+
+
+
+# ============================================================
+# ✅ EXPECTED OUTPUT
+# ============================================================
+# - React frontend accessible via EC2 public DNS or domain.
+# - Backend load balanced by AWS ALB between multiple EC2 instances.
+# - Auto traffic distribution (scalability + fault tolerance).
+# - Full stack app accessible globally.
+# ============================================================
